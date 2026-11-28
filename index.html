@@ -223,6 +223,8 @@ body{
 .note{margin-top:13px;font-size:11.5px;color:var(--sub);line-height:1.65}
 .prog{position:relative;height:6px;border-radius:999px;background:var(--surface-3);overflow:hidden;margin-top:15px;border:1px solid var(--line)}
 .prog i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--brand-2),var(--brand));transition:width .5s cubic-bezier(.2,.7,.3,1)}
+.pred-note{margin-top:10px;padding:8px 11px;border-radius:10px;background:var(--surface-3);color:var(--ink-2);font-size:12px;line-height:1.6}
+.pred-note .dim{color:var(--ink-3)}
 .prog-cap{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:11px;color:var(--sub-2);letter-spacing:.2px}
 
 /* ————————— 指标 ————————— */
@@ -261,6 +263,7 @@ body{
 .field .unit{font-size:11px;color:var(--sub-2);font-weight:400}
 .field.span2{grid-column:1/-1}
 .row3{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 14px}
+.row2{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
 input[type=number],input[type=text],input[type=date],select{
   font:inherit;font-size:13.5px;width:100%;height:40px;padding:0 12px;color:var(--ink);
   background:var(--surface);border:1px solid var(--line-2);border-radius:var(--radius-xs);
@@ -353,7 +356,7 @@ button:focus-visible{outline:none;box-shadow:var(--ring)}
   .flavor{padding:8px 9px}
   .flavor .v{font-size:16px}
   .form-grid{grid-template-columns:1fr 1fr}
-  .row3{grid-template-columns:1fr 1fr}
+  .row3,.row2{grid-template-columns:1fr 1fr}
   .win-count{margin-left:0}
   .win-dir{margin-left:0}
   .pred-grid{gap:8px}
@@ -371,7 +374,7 @@ button:focus-visible{outline:none;box-shadow:var(--ring)}
   .icon-btn svg{width:15px;height:15px}
 }
 @media(max-width:400px){
-  .form-grid,.row3{grid-template-columns:1fr}
+  .form-grid,.row3,.row2{grid-template-columns:1fr}
   .metrics{grid-template-columns:1fr 1fr}
 }
 </style>
@@ -447,8 +450,9 @@ button:focus-visible{outline:none;box-shadow:var(--ring)}
         <div class="prog-cap"><span>距窗口生效</span><span id="progText">—</span></div>
 
         <div class="pred">
-          <div class="pred-head">下次窗口折算价 <span class="unit">每升</span></div>
+          <div class="pred-head"><span id="predHead">下次窗口折算价</span> <span class="unit">每升</span></div>
           <div class="pred-grid" id="predPrices"></div>
+          <div class="pred-note" id="roundNote" hidden></div>
         </div>
 
         <div class="note">窗口按公开的「10 个工作日一调」日历推算，窗口日 24 时生效；折算价按上一轮方向、幅度 300 元/吨（汽油 1350 升/吨、柴油 1190 升/吨）估的参考值，正式涨跌以发改委公告为准。</div>
@@ -517,11 +521,7 @@ button:focus-visible{outline:none;box-shadow:var(--ring)}
             </div>
           </div>
 
-          <div class="row3">
-            <div class="field">
-              <label for="lastKm">上次行驶里程 <span class="unit">公里</span></label>
-              <input type="number" id="lastKm" min="0" step="1" placeholder="如 420">
-            </div>
+          <div class="row2">
             <div class="field">
               <label for="distToWindow">窗口前还要跑 <span class="unit">公里</span></label>
               <input type="number" id="distToWindow" min="0" step="1" placeholder="如 260">
@@ -623,7 +623,7 @@ const FUEL_LABEL = { "92": "92号汽油", "95": "95号汽油", "0": "0号柴油"
 const FUEL_SHORT = { "92": "92#", "95": "95#", "0": "0#柴油" };
 const FUEL_ORDER = ["92", "95", "0"];
 const ASSUME_TON = { down: -300, up: 300, flat: 0 };
-const DIR_LABEL = { down: "预计下调", up: "预计上调", flat: "搁浅" };
+const DIR_LABEL = { down: "预计下调", up: "预计上调", flat: "预计搁浅" };
 const DIR_VERB = { down: "降", up: "涨", flat: "平" };
 
 /* ---------- 工具 ---------- */
@@ -632,7 +632,10 @@ function nowStr() {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function todayStr() { return nowStr().slice(0, 10); }
+function todayStr() {
+  if (window.__TODAY__) return String(window.__TODAY__); /* 仅测试用 */
+  return nowStr().slice(0, 10);
+}
 function daysTo(s) { return Math.round((new Date(s + "T00:00:00") - new Date(todayStr() + "T00:00:00")) / 86400000); }
 const fmt = (n) => (n == null || isNaN(n)) ? "—" : Number(n).toFixed(2);
 const esc = (s) => String(s ?? "").replace(/[&<>"'`]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" }[c]));
@@ -761,11 +764,17 @@ $("flavors").addEventListener("click", (e) => {
 provSel.addEventListener("change", () => { loadPrice(); });
 
 /* ---------- 调价窗口 ---------- */
-const upcoming = WINDOWS.filter((w) => w > todayStr()).slice(0, 1);
+/* 窗口日当天仍属于本轮（24 时才生效），所以用 >= 而不是 > */
+function nextWindow() {
+  const t = todayStr();
+  return WINDOWS.slice().sort().find((w) => w >= t) || null;
+}
+window.__oilNextWindow = nextWindow; /* 便于自动化测试 */
+window.__oilRenderTimeline = () => renderTimeline(); /* 便于自动化测试 */
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 function renderTimeline() {
-  const w = upcoming[0];
+  const w = nextWindow();
   if (!w) {
     $("winDate").textContent = "暂无窗口";
     $("winWeek").textContent = "";
@@ -776,13 +785,16 @@ function renderTimeline() {
     return;
   }
   const d = daysTo(w);
-  const pct = Math.max(4, Math.min(100, Math.round(((10 - Math.min(Math.max(d, 0), 10)) / 10) * 100)));
+  const today = d <= 0;
+  const pct = today ? 100 : Math.max(4, Math.min(100, Math.round(((10 - Math.min(Math.max(d, 0), 10)) / 10) * 100)));
   $("progFill").style.width = pct + "%";
-  $("progText").textContent = d > 0 ? `${d} 天后 · 周期进度 ${pct}%` : "今日生效 · 已到调价日";
+  $("progText").textContent = today ? "今日 24 时生效 · 周期进度 100%" : `${d} 天后 · 周期进度 ${pct}%`;
   $("winDate").textContent = w.replace(/-/g, "/");
   $("winWeek").textContent = WEEK[new Date(w + "T00:00:00").getDay()] + " 24 时生效";
-  $("winCount").textContent = d > 0 ? `还有 ${d} 天` : "今日窗口";
+  $("winCount").textContent = today ? "今日 24 时生效" : `还有 ${d} 天`;
+  $("predHead").textContent = today ? "本次调价折算价" : "下次窗口折算价";
   renderPred();
+  renderRoundNote(today);
 }
 
 function renderPred() {
@@ -799,11 +811,36 @@ function renderPred() {
       return `<div class="pcard"><div class="pk">${FUEL_LABEL[k]}</div>
         <div class="pv">—</div><div class="pd flat">暂无价格</div></div>`;
     }
-    const pred = cur + (dir === "down" ? -note : dir === "up" ? note : 0);
+    if (dir === "flat") {
+      return `<div class="pcard"><div class="pk">${FUEL_LABEL[k]}</div>
+        <div class="pv num">${cur.toFixed(2)}</div>
+        <div class="pd flat">预计搁浅</div></div>`;
+    }
+    const pred = cur + (dir === "down" ? -note : note);
     return `<div class="pcard"><div class="pk">${FUEL_LABEL[k]}</div>
       <div class="pv num">${cur.toFixed(2)}<i>→</i>${pred.toFixed(2)}</div>
       <div class="pd num ${dir}">每升${DIR_VERB[dir]} ${note.toFixed(2)}</div></div>`;
   }).join("");
+}
+
+/* 窗口当日：把「本次调价」后的价格单独写一行，避免用户找不到本次价格 */
+function renderRoundNote(isToday) {
+  const box = $("roundNote");
+  if (!box) return;
+  if (!isToday) { box.hidden = true; box.textContent = ""; return; }
+  const w = nextWindow();
+  const dir = currentDir();
+  const items = FUEL_ORDER.map((k) => {
+    const cur = state.price ? state.price[k] : null;
+    if (cur == null) return null;
+    const note = L_PER_TON[k] ? Math.abs(ASSUME_TON[dir]) / L_PER_TON[k] : 0;
+    const pred = cur + (dir === "down" ? -note : dir === "up" ? note : 0);
+    return `${FUEL_LABEL[k]} ${pred.toFixed(2)} 元/升`;
+  }).filter(Boolean);
+  box.hidden = false;
+  box.innerHTML = items.length
+    ? `本轮 ${w.replace(/-/g, "/")} 24 时生效后：${items.join(" · ")}<span class="dim">（折算参考，实际以发改委公告为准）</span>`
+    : "本轮调价 24 时生效，价格待公布。";
 }
 
 /* ---------- 品牌车型 ---------- */
@@ -973,7 +1010,7 @@ function renderPlanList() {
 }
 
 /* ---------- 本机记录 ---------- */
-const FIELDS = ["oilDate", "lastMoney", "lastLitre", "lastKm", "fuelRate", "distToWindow", "brand", "model", "tank", "curRemain"];
+const FIELDS = ["oilDate", "lastMoney", "lastLitre", "fuelRate", "distToWindow", "brand", "model", "tank", "curRemain"];
 let litreTouched = false;
 function saveInputs() {
   const o = {}; FIELDS.forEach((f) => (o[f] = $(f).value));
@@ -1002,14 +1039,14 @@ $("lastLitre").addEventListener("input", () => { litreTouched = true; });
 let adviceShown = false;
 
 function readStats() {
-  const money = numOrNull($("lastMoney").value), litre = numOrNull($("lastLitre").value), km = numOrNull($("lastKm").value);
+  const money = numOrNull($("lastMoney").value), litre = numOrNull($("lastLitre").value);
   const rateIn = numOrNull($("fuelRate").value), tank = numOrNull($("tank").value);
   const remainKm = numOrNull($("curRemain").value), dist = numOrNull($("distToWindow").value);
   const cur = state.price?.[currentFuel()] ?? null;
-  const fuel = (rateIn > 0) ? rateIn : ((litre > 0 && km > 0) ? litre / km * 100 : null);
+  const fuel = (rateIn > 0) ? rateIn : null;
   const unitPrice = (money > 0 && litre > 0) ? money / litre : null;
   const range = (litre > 0 && fuel != null && fuel > 0) ? litre / fuel * 100 : null;
-  return { money, litre, km, rateIn, tank, remainKm, dist, cur, fuel, unitPrice, range };
+  return { money, litre, rateIn, tank, remainKm, dist, cur, fuel, unitPrice, range };
 }
 
 function updateMetrics() {
@@ -1023,7 +1060,7 @@ function updateMetrics() {
 }
 
 const TIPS = [
-  ["先填里程与油耗", "填「百公里油耗」，或填「加油量 + 上次行驶里程」，油耗会自动算出来。"],
+  ["先填里程与油耗", "填「百公里油耗」（车型库里带出的是参考值，可手改），再填「窗口前还要跑」的公里数。"],
   ["再看窗口还剩几天", "距调价窗口越近越值得等；窗口前只加够通勤所需，窗口后再加满。"],
   ["车型库自动带出油箱", "选好品牌车型会带出油箱容量，涨价前即可按「加满」估算预算。"],
 ];
@@ -1049,7 +1086,7 @@ function calc() {
   if (fuel == null) {
     adviceShown = false;
     $("adviceTag").textContent = "按本机记录估算";
-    box.innerHTML = `<div class="empty">还差「百公里油耗」：填油耗，或填「加油量 + 上次行驶里程」，会自动算出来。</div>`;
+    box.innerHTML = `<div class="empty">还差「百公里油耗」：填一下百公里油耗，就能算出该加多少钱。</div>`;
     return;
   }
 
