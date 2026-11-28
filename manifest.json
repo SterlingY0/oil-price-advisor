@@ -1,0 +1,32 @@
+{
+  "name": "油价参谋 · 国内油价与加油建议",
+  "short_name": "油价参谋",
+  "description": "查询国内各省成品油最高零售限价，跟踪 10 个工作日调价窗口，按车型与里程给出加油时机与预算建议。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f6",
+  "theme_color": "#0d6e73",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
