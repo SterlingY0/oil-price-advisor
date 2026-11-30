@@ -1,5 +1,5 @@
 /* 油价参谋 Service Worker —— 版本由 build.py 按页面内容哈希生成 */
-const CACHE = "youjia-4fefb12308";
+const CACHE = "youjia-a742215d0d";
 const ASSETS = ["./", "./index.html", "./manifest.json",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png"];
 

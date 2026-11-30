@@ -666,7 +666,12 @@ window.addEventListener("resize", () => {
 /* ---------- 省份 ---------- */
 const provSel = $("province");
 PROVS.forEach((p) => { const o = document.createElement("option"); o.value = p; o.textContent = p; provSel.appendChild(o); });
-provSel.value = "安徽";
+/* 默认不给具体省份（避免把所在地写死进公开页面），记住上次选择 */
+provSel.value = "北京";
+try {
+  const savedProv = localStorage.getItem("oilHelperProv");
+  if (savedProv && PROVS.indexOf(savedProv) >= 0) provSel.value = savedProv;
+} catch {}
 
 /* ---------- 油价数据 ---------- */
 const API = "https://tmini.net/api/oil-prices?province=";
@@ -765,7 +770,10 @@ $("flavors").addEventListener("click", (e) => {
   const b = e.target.closest("[data-fuel]");
   if (b) switchFuel(b.dataset.fuel);
 });
-provSel.addEventListener("change", () => { loadPrice(); });
+provSel.addEventListener("change", () => {
+  try { localStorage.setItem("oilHelperProv", provSel.value); } catch {}
+  loadPrice();
+});
 
 /* ---------- 调价窗口 ---------- */
 /* 窗口日当天仍属于本轮（24 时才生效），所以用 >= 而不是 > */
